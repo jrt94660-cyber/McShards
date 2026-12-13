@@ -33,6 +33,9 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
     private File dataFile;
     private YamlConfiguration data;
     private NamespacedKey shopKey;
+    private final Map<UUID, ShopDraft> pendingShopEntries = new ConcurrentHashMap<>();
+    private static final String PLACEMENT_TITLE = "§8Choose Shop Slot: ";
+    private record ShopDraft(String id, Material material, double price, String command) {}
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -153,19 +156,35 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
     private void shopAdd(CommandSender sender, String[] a) {
         if (!admin(sender)) return;
         if (a.length < 6) { sender.sendMessage(color("&cUsage: /shards shop add <id> <material> <price> <command...>")); return; }
+        if (!(sender instanceof Player player)) { sender.sendMessage(color("&cRun this command in-game so you can choose a shop slot.")); return; }
         String id = a[2].toLowerCase(Locale.ROOT);
+        if (getConfig().contains("shop.entries." + id)) { sender.sendMessage(color("&cThat shop entry ID already exists. Remove it first or use another ID.")); return; }
         Material material = Material.matchMaterial(a[3]);
         double price = parseAmount(a[4]);
         if (material == null || price < 0) { sender.sendMessage(msg("invalid-amount")); return; }
         String command = String.join(" ", Arrays.copyOfRange(a, 5, a.length));
-        ConfigurationSection sec = getConfig().getConfigurationSection("shop.entries");
-        if (sec == null) sec = getConfig().createSection("shop.entries");
-        ConfigurationSection entry = sec.createSection(id);
-        entry.set("slot", Math.min(26, sec.getKeys(false).size() - 1));
-        entry.set("material", material.name()); entry.set("amount", 1);
-        entry.set("name", "&b" + id); entry.set("lore", List.of("&7Price: &b" + format(price) + " shards"));
-        entry.set("price", price); entry.set("commands", List.of(command));
-        saveConfig(); sender.sendMessage(color("&aAdded shop entry &f" + id + "&a."));
+        pendingShopEntries.put(player.getUniqueId(), new ShopDraft(id, material, price, command));
+        int rows = Math.max(1, Math.min(6, getConfig().getInt("shop.rows", 3)));
+        Inventory inv = Bukkit.createInventory(null, rows * 9, PLACEMENT_TITLE + id);
+        ConfigurationSection entries = getConfig().getConfigurationSection("shop.entries");
+        if (entries != null) for (String existingId : entries.getKeys(false)) {
+            ConfigurationSection e = entries.getConfigurationSection(existingId);
+            if (e == null) continue;
+            Material existingMaterial = Material.matchMaterial(e.getString("material", "STONE"));
+            if (existingMaterial == null || existingMaterial.isAir()) existingMaterial = Material.STONE;
+            ItemStack existingItem = new ItemStack(existingMaterial, Math.max(1, Math.min(64, e.getInt("amount", 1))));
+            ItemMeta meta = existingItem.getItemMeta();
+            meta.setDisplayName(color(e.getString("name", existingId)));
+            List<String> lore = new ArrayList<>();
+            for (String line : e.getStringList("lore")) lore.add(color(line));
+            lore.add(color("&7Cost: &b" + format(e.getDouble("price")) + " ✦"));
+            meta.setLore(lore);
+            existingItem.setItemMeta(meta);
+            int slot = e.getInt("slot", -1);
+            if (slot >= 0 && slot < inv.getSize()) inv.setItem(slot, existingItem);
+        }
+        player.sendMessage(color("&eChoose an empty slot in the shop menu for &f" + id + "&e. Click an occupied slot to cancel."));
+        player.openInventory(inv);
     }
 
     private void shopRemove(CommandSender sender, String[] a) {
@@ -199,8 +218,34 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
 
     @EventHandler public void onShopClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (!event.getView().getTitle().equals(color(getConfig().getString("shop.title", "&8Shards Shop")))) return;
+        String title = event.getView().getTitle();
+        if (title.startsWith(PLACEMENT_TITLE)) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+            ShopDraft draft = pendingShopEntries.get(player.getUniqueId());
+            if (draft == null) { player.closeInventory(); return; }
+            int slot = event.getSlot();
+            if (event.getCurrentItem() != null) {
+                player.sendMessage(color("&cThat slot is occupied. Choose an empty slot, or close the menu to cancel."));
+                return;
+            }
+            String path = "shop.entries." + draft.id();
+            getConfig().set(path + ".slot", slot);
+            getConfig().set(path + ".material", draft.material().name());
+            getConfig().set(path + ".amount", 1);
+            getConfig().set(path + ".name", "&b" + draft.id());
+            getConfig().set(path + ".lore", List.of("&7Price: &b" + format(draft.price()) + " shards"));
+            getConfig().set(path + ".price", draft.price());
+            getConfig().set(path + ".commands", List.of(draft.command()));
+            saveConfig();
+            pendingShopEntries.remove(player.getUniqueId());
+            player.closeInventory();
+            player.sendMessage(color("&aAdded shop item &f" + draft.id() + " &ato slot &f" + slot + "&a."));
+            return;
+        }
+        if (!title.equals(color(getConfig().getString("shop.title", "&8Shards Shop")))) return;
         event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
         ItemStack item = event.getCurrentItem(); if (item == null || !item.hasItemMeta()) return;
         String id = item.getItemMeta().getPersistentDataContainer().get(shopKey, PersistentDataType.STRING);
         if (id == null) return;
@@ -220,6 +265,7 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
     }
     @EventHandler public void onQuit(PlayerQuitEvent e) {
         insideAfk.remove(e.getPlayer().getUniqueId()); rewardedAfk.remove(e.getPlayer().getUniqueId());
+        pendingShopEntries.remove(e.getPlayer().getUniqueId());
         lastActivity.remove(e.getPlayer().getUniqueId());
     }
     @EventHandler public void onMove(PlayerMoveEvent e) {
