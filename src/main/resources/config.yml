@@ -20,17 +20,61 @@ shop:
   title: "&8Shards Shop"
   rows: 3
   entries:
-    example:
-      slot: 13
-      material: DIAMOND
+    common:
+      slot: 10
+      material: LIME_CANDLE
       amount: 1
-      name: "&bDiamond"
+      name: "&aCommon Key"
       lore:
-        - "&7A sample shop item."
-        - "&7Price: &b100 ✦"
-      price: 100
+        - "&7Purchase a Common crate key."
+        - "&7Price: &b400 ✦"
+      price: 400
       commands:
-        - "give %player% diamond 1"
+        - "crate give %player% common 1"
+    gold:
+      slot: 11
+      material: YELLOW_CANDLE
+      amount: 1
+      name: "&eGold Key"
+      lore:
+        - "&7Purchase a Gold crate key."
+        - "&7Price: &b800 ✦"
+      price: 800
+      commands:
+        - "crate give %player% gold 1"
+    amethyst:
+      slot: 12
+      material: PURPLE_CANDLE
+      amount: 1
+      name: "&5Amethyst Key"
+      lore:
+        - "&7Purchase an Amethyst crate key."
+        - "&7Price: &b1,200 ✦"
+      price: 1200
+      commands:
+        - "crate give %player% amethyst 1"
+    crimson:
+      slot: 13
+      material: RED_CANDLE
+      amount: 1
+      name: "&cCrimson Key"
+      lore:
+        - "&7Purchase a Crimson crate key."
+        - "&7Price: &b1,600 ✦"
+      price: 1600
+      commands:
+        - "crate give %player% crimson 1"
+    prime:
+      slot: 14
+      material: LIGHT_BLUE_CANDLE
+      amount: 1
+      name: "&bPrime Key"
+      lore:
+        - "&7Purchase a Prime crate key."
+        - "&7Price: &b2,000 ✦"
+      price: 2000
+      commands:
+        - "crate give %player% prime 1"
 afk:
   enabled: true
   region: "afk"
