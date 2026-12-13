@@ -1,0 +1,19 @@
+name: McShards
+version: 1.0.0
+main: com.manilamc.mcshards.McShards
+api-version: '1.21'
+softdepend: [WorldGuard, PlaceholderAPI]
+authors: [ManilaMC]
+description: Standalone shards currency, configurable shop and WorldGuard AFK rewards.
+commands:
+  shards:
+    description: Manage your shards currency and shop.
+    usage: /shards
+    aliases: [shard]
+permissions:
+  mcshards.admin:
+    description: Manage shard balances, shop entries and AFK settings.
+    default: op
+  mcshards.use:
+    description: Use the shards shop and balance commands.
+    default: true
