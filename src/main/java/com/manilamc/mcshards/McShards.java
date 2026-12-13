@@ -34,6 +34,7 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
     private YamlConfiguration data;
     private NamespacedKey shopKey;
     private final Map<UUID, ShopDraft> pendingShopEntries = new ConcurrentHashMap<>();
+    private final Map<UUID, String> pendingSlotEdits = new ConcurrentHashMap<>();
     private static final String PLACEMENT_TITLE = "§8Choose Shop Slot: ";
     private record ShopDraft(String id, Material material, double price, String command) {}
 
@@ -106,6 +107,7 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
         if (sub.equals("shop")) {
             if (args.length >= 2 && args[1].equalsIgnoreCase("add")) { shopAdd(sender, args); return true; }
             if (args.length >= 2 && args[1].equalsIgnoreCase("remove")) { shopRemove(sender, args); return true; }
+            if (args.length >= 2 && args[1].equalsIgnoreCase("edit")) { shopEdit(sender, args); return true; }
             if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
             openShop(p); return true;
         }
@@ -148,6 +150,7 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
             s.sendMessage(color("&f/shards give|take|set <player> <amount>"));
             s.sendMessage(color("&f/shards shop add <id> <material> <price> <command...>"));
             s.sendMessage(color("&f/shards shop remove <id>"));
+            s.sendMessage(color("&f/shards shop edit <id> &7- Move an item to another slot"));
             s.sendMessage(color("&f/shards afk setregion <region-id>"));
             s.sendMessage(color("&f/shards reload"));
         }
@@ -185,6 +188,21 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
         }
         player.sendMessage(color("&eChoose an empty slot in the shop menu for &f" + id + "&e. Click an occupied slot to cancel."));
         player.openInventory(inv);
+    }
+
+    private void shopEdit(CommandSender sender, String[] a) {
+        if (!admin(sender)) return;
+        if (a.length != 3) { sender.sendMessage(color("&cUsage: /shards shop edit <id>")); return; }
+        if (!(sender instanceof Player player)) { sender.sendMessage(color("&cRun this command in-game.")); return; }
+        String id = a[2].toLowerCase(Locale.ROOT);
+        if (!getConfig().contains("shop.entries." + id)) {
+            sender.sendMessage(color("&cThat shop entry does not exist."));
+            return;
+        }
+        pendingSlotEdits.put(player.getUniqueId(), null);
+        pendingSlotEdits.put(player.getUniqueId(), "");
+        player.sendMessage(color("&eClick the shop item you want to move, then click an empty slot."));
+        openShop(player);
     }
 
     private void shopRemove(CommandSender sender, String[] a) {
@@ -246,6 +264,33 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
         if (!title.equals(color(getConfig().getString("shop.title", "&8Shards Shop")))) return;
         event.setCancelled(true);
         if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+        UUID playerId = player.getUniqueId();
+        if (pendingSlotEdits.containsKey(playerId)) {
+            ItemStack clicked = event.getCurrentItem();
+            String clickedId = clicked != null && clicked.hasItemMeta()
+                    ? clicked.getItemMeta().getPersistentDataContainer().get(shopKey, PersistentDataType.STRING)
+                    : null;
+            if (clickedId != null) {
+                pendingSlotEdits.put(playerId, clickedId);
+                player.sendMessage(color("&eSelected &f" + clickedId + "&e. Now click an empty slot."));
+                return;
+            }
+            String selectedId = pendingSlotEdits.get(playerId);
+            if (selectedId == null || selectedId.isEmpty()) {
+                player.sendMessage(color("&cClick the shop item you want to move first."));
+                return;
+            }
+            if (clicked != null) {
+                player.sendMessage(color("&cThat slot is occupied. Choose an empty slot."));
+                return;
+            }
+            getConfig().set("shop.entries." + selectedId + ".slot", event.getSlot());
+            saveConfig();
+            pendingSlotEdits.remove(playerId);
+            player.sendMessage(color("&aMoved &f" + selectedId + " &ato slot &f" + event.getSlot() + "&a."));
+            openShop(player);
+            return;
+        }
         ItemStack item = event.getCurrentItem(); if (item == null || !item.hasItemMeta()) return;
         String id = item.getItemMeta().getPersistentDataContainer().get(shopKey, PersistentDataType.STRING);
         if (id == null) return;
@@ -266,6 +311,7 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
     @EventHandler public void onQuit(PlayerQuitEvent e) {
         insideAfk.remove(e.getPlayer().getUniqueId()); rewardedAfk.remove(e.getPlayer().getUniqueId());
         pendingShopEntries.remove(e.getPlayer().getUniqueId());
+        pendingSlotEdits.remove(e.getPlayer().getUniqueId());
         lastActivity.remove(e.getPlayer().getUniqueId());
     }
     @EventHandler public void onMove(PlayerMoveEvent e) {
@@ -319,7 +365,8 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
 
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] a) {
         if (a.length == 1) return partial(List.of("balance", "shop", "help", "give", "take", "set", "afk", "reload"), a[0]);
-        if (a.length == 2 && a[0].equalsIgnoreCase("shop")) return partial(List.of("add", "remove"), a[1]);
+        if (a.length == 2 && a[0].equalsIgnoreCase("shop")) return partial(List.of("add", "remove", "edit"), a[1]);
+        if (a.length == 3 && a[0].equalsIgnoreCase("shop") && (a[1].equalsIgnoreCase("remove") || a[1].equalsIgnoreCase("edit"))) return partial(Objects.requireNonNull(getConfig().getConfigurationSection("shop.entries")).getKeys(false).stream().toList(), a[2]);
         if (a.length == 2 && a[0].equalsIgnoreCase("afk")) return partial(List.of("setregion"), a[1]);
         if (a.length == 3 && a[0].equalsIgnoreCase("shop") && a[1].equalsIgnoreCase("add")) return partial(Arrays.stream(Material.values()).filter(Material::isItem).map(m -> m.name().toLowerCase(Locale.ROOT)).toList(), a[2]);
         if ((a[0].equalsIgnoreCase("give") || a[0].equalsIgnoreCase("take") || a[0].equalsIgnoreCase("set") || a[0].equalsIgnoreCase("balance")) && a.length == 2)
