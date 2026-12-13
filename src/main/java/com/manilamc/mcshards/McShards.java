@@ -199,7 +199,6 @@ public final class McShards extends JavaPlugin implements Listener, CommandExecu
             sender.sendMessage(color("&cThat shop entry does not exist."));
             return;
         }
-        pendingSlotEdits.put(player.getUniqueId(), null);
         pendingSlotEdits.put(player.getUniqueId(), "");
         player.sendMessage(color("&eClick the shop item you want to move, then click an empty slot."));
         openShop(player);
