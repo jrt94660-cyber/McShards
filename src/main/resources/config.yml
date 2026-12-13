@@ -1,0 +1,45 @@
+settings:
+  currency-name: "Shards"
+  currency-symbol: "✦"
+  starting-balance: 0
+  save-interval-seconds: 60
+  messages:
+    prefix: "&b&lSHARDS &8» "
+    no-permission: "&cYou don't have permission."
+    player-not-found: "&cPlayer not found."
+    invalid-amount: "&cEnter a valid positive amount."
+    balance: "&7Your balance: &b%amount% ✦"
+    received: "&aYou received &b%amount% ✦&a."
+    given: "&aGave &b%amount% ✦ &ato &f%player%&a."
+    taken: "&eRemoved &b%amount% ✦ &efrom &f%player%&e."
+    set: "&aSet &f%player%'s &abalance to &b%amount% ✦&a."
+    insufficient: "&cYou don't have enough shards."
+    purchase: "&aPurchased &f%item% &afor &b%price% ✦&a."
+    reload: "&aMcShards configuration reloaded."
+shop:
+  title: "&8Shards Shop"
+  rows: 3
+  entries:
+    example:
+      slot: 13
+      material: DIAMOND
+      amount: 1
+      name: "&bDiamond"
+      lore:
+        - "&7A sample shop item."
+        - "&7Price: &b100 ✦"
+      price: 100
+      commands:
+        - "give %player% diamond 1"
+afk:
+  enabled: true
+  region: "shards_afk"
+  reward-amount: 5
+  reward-interval-seconds: 300
+  inactivity-seconds: 60
+  require-player-inside-region: true
+  actionbar: "&b+%amount% ✦ &7AFK reward"
+  messages:
+    entered: "&aYou entered the shards AFK area."
+    left: "&7You left the shards AFK area."
+    reward: "&aYou earned &b%amount% ✦ &afor staying AFK."
